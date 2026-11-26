@@ -1,5 +1,7 @@
 # astrodyn-games
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24572297.svg)](https://doi.org/10.5281/zenodo.24572297)
+
 Small educational browser games in orbital mechanics. Each game runs in any
 modern browser, on a computer or a phone, with nothing to install.
 
@@ -13,6 +15,12 @@ modern browser, on a computer or a phone, with nothing to install.
 | **Reboost** | Impulsive maneuvers in the two-body problem: raising and lowering orbits, why braking makes a satellite faster, phasing, and the propellant cost of each burn. | <https://pyastrodyn.github.io/astrodyn-games/reboost/> |
 
 All the games are listed at <https://pyastrodyn.github.io/astrodyn-games/>.
+
+| What | Where |
+|---|---|
+| Play the games | <https://pyastrodyn.github.io/astrodyn-games/> |
+| Source code | <https://github.com/pyastrodyn/astrodyn-games> |
+| Archived versions and DOI, to cite them | <https://doi.org/10.5281/zenodo.24572297> |
 
 ## Companion of pyastrodyn-edu
 
@@ -39,5 +47,10 @@ author.
 Copyright © 2026 Dr. Marcello Romano. Released under the MIT License; see
 `LICENSE`.
 
-The citation details are in `CITATION.cff`; GitHub shows them under
+To cite astrodyn-games, use its DOI, which covers all versions:
+
+> Romano, M. (2026). astrodyn-games [Computer software]. Zenodo.
+> <https://doi.org/10.5281/zenodo.24572297>
+
+The citation details are also in `CITATION.cff`; GitHub shows them under
 **Cite this repository**.

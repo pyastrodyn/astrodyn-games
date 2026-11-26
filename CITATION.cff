@@ -3,8 +3,9 @@ message: "If you use these games, please cite them as below."
 title: "astrodyn-games"
 type: software
 version: "0.1.0"
-date-released: "2026-11-27"
+date-released: "2026-11-26"
 license: MIT
+doi: "10.5281/zenodo.24572297"
 repository-code: "https://github.com/pyastrodyn/astrodyn-games"
 url: "https://pyastrodyn.github.io/astrodyn-games/"
 authors:
