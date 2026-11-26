@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use these games, please cite them as below."
+title: "astrodyn-games"
+type: software
+version: "0.1.0"
+date-released: "2026-11-27"
+license: MIT
+repository-code: "https://github.com/pyastrodyn/astrodyn-games"
+url: "https://pyastrodyn.github.io/astrodyn-games/"
+authors:
+  - family-names: Romano
+    given-names: Marcello
+    orcid: "https://orcid.org/0000-0002-6351-6229"
+abstract: "Educational browser games in orbital mechanics, companion of the educational library pyastrodyn-edu. First game: Reboost (impulsive maneuvers)."
+keywords:
+  - astrodynamics
+  - orbital mechanics
+  - educational game

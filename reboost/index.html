@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reboost</title>
+<meta name="author" content="Marcello Romano">
+<meta name="copyright" content="© 2026 Dr. Marcello Romano. Released under the MIT License. Provided as is, without warranty of any kind. It may still contain mistakes.">
+<style>
+/* One visual world: a flight-dynamics console at night. Canvas on the left, instrument column on the right; stacks on a phone. */
+:root{
+  color-scheme: dark;
+  --space:#060b1a; --panel:#0e1730; --panel-2:#16224a; --line:#2a3a6b;
+  --ink:#eef2ff; --ink-2:#aab6dc; --ink-3:#7482ad;
+  --now:#ffb454;      /* current orbit and satellite */
+  --target:#7fe3d0;   /* target orbit */
+  --ghost:#c9a4ff;    /* orbit after the planned burn */
+  --good:#63e6a0; --bad:#ff7a7a;
+  --display:"Barlow Condensed","Arial Narrow",sans-serif;
+  --body:"Barlow","Helvetica Neue",Arial,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--space);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.4}
+button,input,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:100%;min-height:560px}
+.stage{position:relative;min-height:320px}
+canvas#view{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;left:16px;top:14px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none}
+.brand{font-family:var(--display);font-weight:700;font-size:30px;letter-spacing:.06em;text-transform:uppercase;line-height:1}
+.copy{position:absolute;left:16px;bottom:10px;font-size:12px;color:var(--ink-2);background:rgba(6,11,26,.6);padding:3px 8px;border-radius:5px;white-space:nowrap}
+.brand small{display:block;font-family:var(--body);font-weight:500;font-size:12px;letter-spacing:.02em;text-transform:none;color:var(--ink-2);margin-top:4px}
+.legend{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ink-2);background:rgba(6,11,26,.6);padding:8px 10px;border-radius:6px}
+.legend span{display:flex;align-items:center;gap:8px}
+.sw{width:22px;height:0;border-top:3px solid}
+.sw.t{border-top-style:dashed;border-color:var(--target)} .sw.n{border-color:var(--now)} .sw.g{border-color:var(--ghost);border-top-style:dotted}
+.clock{position:absolute;left:16px;bottom:40px;font-family:var(--mono);font-size:12.5px;color:var(--ink-2);background:rgba(6,11,26,.6);padding:6px 10px;border-radius:6px}
+.side{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:16px}
+h2{font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:.04em;text-transform:uppercase;margin:0;line-height:1.1;text-wrap:balance}
+h3{font-family:var(--display);font-weight:600;font-size:15px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.levels{display:flex;gap:6px;flex-wrap:wrap}
+.levels button{width:38px;height:34px;border-radius:6px;border:1px solid var(--line);background:transparent;font-family:var(--mono);cursor:pointer;position:relative}
+.levels button[aria-current="true"]{background:var(--panel-2);border-color:var(--now);color:var(--now)}
+.levels button .st{position:absolute;left:0;right:0;bottom:-1px;font-size:8px;color:var(--good);letter-spacing:1px}
+.brief{color:var(--ink-2);margin:6px 0 0}
+.grid{display:grid;grid-template-columns:1fr auto auto auto;gap:3px 12px;font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums}
+.grid .h{font-family:var(--body);font-size:11.5px;color:var(--ink-3);text-align:right}
+.grid .h:first-child{text-align:left}
+.grid .k{font-family:var(--body);color:var(--ink-2)}
+.grid .v{text-align:right}
+.grid .v.now{color:var(--now)} .grid .v.tg{color:var(--target)} .grid .v.gh{color:var(--ghost)}
+.grid .v.ok::after{content:" \2713";color:var(--good)}
+.burn{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:9px}
+.axis{display:grid;grid-template-columns:86px 1fr 74px;align-items:center;gap:8px}
+.axis label{font-size:13px;color:var(--ink-2)}
+.axis input[type=range]{width:100%;accent-color:var(--ghost)}
+.axis input[type=number]{width:100%;background:var(--space);border:1px solid var(--line);border-radius:5px;padding:4px 6px;font-family:var(--mono);font-size:13px;text-align:right}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:transparent;border-radius:6px;padding:7px 10px;cursor:pointer;font-size:13.5px}
+.btn:hover{border-color:var(--ink-2)}
+.btn.primary{background:var(--now);border-color:var(--now);color:#1b1203;font-weight:600;flex:1}
+.btn.primary:disabled{opacity:.4;cursor:not-allowed}
+.btn[aria-pressed="true"]{border-color:var(--target);color:var(--target)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.meter{font-family:var(--mono);font-size:13px;display:flex;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
+.bar{height:6px;background:var(--space);border-radius:3px;overflow:hidden}
+.bar{display:flex} .bar i{display:block;height:100%;background:var(--now);width:0;flex:none} .bar i.g{background:var(--ghost)}
+.arch{display:flex;flex-direction:column;gap:8px;max-height:330px;overflow-y:auto}
+.arc{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--space)}
+.arc b{font-family:var(--display);font-weight:600;font-size:15px;letter-spacing:.05em;text-transform:uppercase}
+.arc .sub{font-size:12px;color:var(--ink-2);margin:1px 0 5px}
+.arc .el{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 10px;font-family:var(--mono);font-size:12.5px;font-variant-numeric:tabular-nums}
+.arc .el span{display:flex;justify-content:space-between;gap:6px} .arc .el i{font-style:normal;font-family:var(--body);color:var(--ink-3)}
+.arc .el .wide{grid-column:span 2;justify-content:flex-start}
+.arc.cur{border-color:var(--now)}
+.bar.tank{height:12px;border-radius:6px;border:1px solid var(--line)}
+.msg{border-radius:8px;padding:12px;border:1px solid var(--line);background:var(--space)}
+.msg.win{border-color:var(--good)} .msg.fail{border-color:var(--bad)}
+.msg h2{font-size:19px} .msg p{margin:6px 0 0;color:var(--ink-2)}
+.msg .stars{font-size:20px;letter-spacing:4px;color:var(--now)}
+.foot{font-size:11.5px;color:var(--ink-3);margin-top:auto}
+.tabs{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+.tabs button{border:0;background:transparent;padding:9px 8px;cursor:pointer;font-family:var(--display);font-weight:600;font-size:16px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.tabs button[aria-selected="true"]{background:var(--panel-2);color:var(--now)}
+.pane{display:flex;flex-direction:column;gap:14px}
+.coe{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.coe label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--ink-2)}
+.coe input{width:100%;background:var(--space);border:1px solid var(--line);border-radius:5px;padding:5px 6px;font-family:var(--mono);font-size:13px;text-align:right}
+.err{color:var(--bad);font-size:13px;margin:0}
+.note{font-size:12px;color:var(--ink-3);margin:6px 0 0}
+.grid .sep{grid-column:1/-1;border-top:1px solid var(--line);margin:3px 0}
+.grid .v.up{color:var(--good)} .grid .v.dn{color:var(--bad)}
+.viewbtns{position:absolute;right:16px;bottom:82px;display:flex;gap:6px}
+.viewbtns .btn{background:rgba(6,11,26,.7);font-size:12.5px;padding:5px 9px}
+.sw.a{border-color:#e9edff;border-top-width:2px} .sw.pl{border-top-width:9px;border-color:rgba(255,180,84,.3)} .sw.eq{border-top-width:9px;border-color:rgba(170,182,220,.22)}
+[hidden]{display:none!important}
+@media (max-width:860px){
+  html,body{height:auto}
+  .app{grid-template-columns:1fr;height:auto}
+  .stage{height:62vw;min-height:300px;max-height:460px}
+  .side{border-left:0;border-top:1px solid var(--line);overflow:visible}
+  .brand{font-size:24px}
+  .viewbtns{bottom:54px;right:8px}
+  .copy{left:8px;bottom:6px;font-size:10.5px;padding:2px 6px}
+  .clock{bottom:30px;left:8px}
+  .app.free .stage{height:96vw;max-height:600px}
+  .app.free .clock,.app.free .brand small,#legP,#legE{display:none}
+  .app.free .legend{font-size:11.5px;padding:6px 8px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage">
+    <canvas id="view" aria-label="Top view of the orbit: the planet, the current orbit, the target orbit, and the orbit after the planned burn"></canvas>
+    <div class="hud">
+      <div><div class="brand">Reboost<small>Impulsive maneuvers on exact Keplerian arcs</small></div></div>
+      <div class="legend">
+        <span><i class="sw n"></i>current orbit</span>
+        <span id="legT"><i class="sw t"></i>target orbit</span>
+        <span><i class="sw g"></i>after the planned burn</span>
+        <span id="legA"><i class="sw a"></i>arcs already flown</span>
+        <span id="legP" hidden><i class="sw pl"></i>orbital plane</span>
+        <span id="legE" hidden><i class="sw eq"></i>equatorial plane</span>
+      </div>
+    </div>
+    <div class="clock" id="clock"></div>
+    <div class="copy">&copy; 2026 Dr. Marcello Romano</div>
+    <div class="viewbtns" id="viewBtns" hidden>
+      <button class="btn" id="vReset">Reset view</button>
+      <button class="btn" id="vTop">Top view</button>
+      <button class="btn" id="vEdge">Edge-on</button>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="tabs" role="tablist" aria-label="Mode">
+      <button role="tab" id="tabM" aria-selected="true" aria-controls="paneM">Missions</button>
+      <button role="tab" id="tabF" aria-selected="false" aria-controls="paneF">3D free flight</button>
+    </div>
+    <div class="pane" id="paneM" role="tabpanel" aria-labelledby="tabM">
+    <div>
+      <h3>Mission</h3>
+      <div class="levels" id="levels"></div>
+    </div>
+    <div>
+      <h2 id="title"></h2>
+      <p class="brief" id="brief"></p>
+    </div>
+
+    <div id="result" class="msg" hidden>
+      <div class="stars" id="stars"></div>
+      <h2 id="resTitle"></h2>
+      <p id="resText"></p>
+      <p id="resLesson"></p>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="retry">Try again</button>
+        <button class="btn primary" id="next">Next mission</button>
+      </div>
+    </div>
+
+    <div>
+      <h3>Orbit</h3>
+      <div class="grid" id="orbit"></div>
+    </div>
+
+    <div class="burn" id="burnBox">
+      <h3 style="margin:0">Plan a burn (Hill base, m/s)</h3>
+      <div class="axis"><label for="nT">Transversal</label><input id="sT" type="range" aria-label="Transversal delta-v slider"><input id="nT" type="number" step="1"></div>
+      <div class="axis"><label for="nR">Radial</label><input id="sR" type="range" aria-label="Radial delta-v slider"><input id="nR" type="number" step="1"></div>
+      <div class="axis" id="axN"><label for="nN">Normal</label><input id="sN" type="range" aria-label="Normal delta-v slider"><input id="nN" type="number" step="1"></div>
+      <div class="meter"><span>this burn</span><span id="thisDv"></span></div>
+      <div class="row">
+        <button class="btn primary" id="burn">Burn now</button>
+        <button class="btn" id="zero">Clear</button>
+      </div>
+    </div>
+
+    <div>
+      <h3>Budget</h3>
+      <div class="meter"><span>&Delta;v used</span><span id="dvUsed"></span></div>
+      <div class="bar"><i id="dvBar"></i></div>
+      <div class="meter" style="margin-top:6px"><span>propellant used</span><span id="prop"></span></div>
+      <div class="meter"><span>satellite mass</span><span id="mass"></span></div>
+    </div>
+
+    <div>
+      <h3>Time</h3>
+      <div class="row">
+        <button class="btn" id="pause" aria-pressed="false">Pause</button>
+        <button class="btn" id="toPeri">Coast to periapsis</button>
+        <button class="btn" id="toApo">Coast to apoapsis</button>
+        <button class="btn" id="toNode" hidden>Coast to node</button>
+        <button class="btn" id="restart">Restart mission</button>
+      </div>
+      <p class="brief" id="apseNote" hidden>The orbit is circular: every point is an apse.</p>
+    </div>
+
+    <div>
+      <h3>History of the orbit</h3>
+      <div class="arch" id="mArch" tabindex="0" aria-label="Orbit data of each arc flown in this mission"></div>
+      <p class="note">One entry per Keplerian arc, newest first: a semimajor axis, p semilatus rectum, e eccentricity, h<sub>P</sub> and h<sub>A</sub> altitudes of periapsis and apoapsis, &tau; period. The arcs and the burn points are drawn in white.</p>
+    </div>
+
+    </div>
+
+    <div class="pane" id="paneF" role="tabpanel" aria-labelledby="tabF" hidden>
+      <div>
+        <h2>Free maneuver in 3D</h2>
+        <p class="brief">Choose the six classical orbital elements, then apply impulses along the radial, transversal, and normal directions. The table gives the elements before and after each burn. The arcs already flown stay visible until you reset.</p>
+      </div>
+      <div>
+        <h3>Start orbit</h3>
+        <div class="coe">
+          <label><span>a [km]</span><input id="cA" type="number" step="100" value="12000"></label>
+          <label><span>e</span><input id="cE" type="number" step="0.01" min="0" max="0.99" value="0.3"></label>
+          <label><span>i [deg]</span><input id="cI" type="number" step="1" min="0" max="180" value="40"></label>
+          <label><span>&Omega; [deg]</span><input id="cO" type="number" step="5" value="50"></label>
+          <label><span>&omega; [deg]</span><input id="cW" type="number" step="5" value="60"></label>
+          <label><span>M<sub>0</sub> [deg]</span><input id="cM" type="number" step="5" value="30"></label>
+        </div>
+        <div class="row" style="margin-top:9px">
+          <button class="btn primary" id="setOrbit">Set orbit</button>
+        </div>
+        <div class="row" style="margin-top:8px" id="presets"></div>
+        <p class="err" id="fErr" hidden></p>
+      </div>
+      <div>
+        <h3>Classical orbital elements</h3>
+        <div class="grid" id="fTable"></div>
+        <p class="note" id="fSing" hidden></p>
+        <p class="note">a semimajor axis, e eccentricity, i inclination, &Omega; right ascension of the ascending node, &omega; argument of periapsis, M mean anomaly, p semilatus rectum, f true anomaly, h<sub>P</sub> and h<sub>A</sub> altitudes of periapsis and apoapsis, &tau; period.</p>
+      </div>
+      <div class="burn">
+        <h3 style="margin:0">Plan a burn (Hill base, m/s)</h3>
+        <div class="axis"><label for="fnR">Radial</label><input id="fsR" type="range" min="-1500" max="1500" step="1" value="0" aria-label="Radial delta-v slider"><input id="fnR" type="number" step="1" value="0"></div>
+        <div class="axis"><label for="fnT">Transversal</label><input id="fsT" type="range" min="-1500" max="1500" step="1" value="0" aria-label="Transversal delta-v slider"><input id="fnT" type="number" step="1" value="0"></div>
+        <div class="axis"><label for="fnN">Normal</label><input id="fsN" type="range" min="-1500" max="1500" step="1" value="0" aria-label="Normal delta-v slider"><input id="fnN" type="number" step="1" value="0"></div>
+        <div class="meter"><span>this burn</span><span id="fThis"></span></div>
+        <div class="row">
+          <button class="btn primary" id="fBurn">Burn now</button>
+          <button class="btn" id="fZero">Clear</button>
+        </div>
+        <div class="meter"><span>total &Delta;v, propellant</span><span id="fTotal"></span></div>
+      </div>
+      <div>
+        <h3>Satellite</h3>
+        <div class="meter"><span>propellant remaining</span><span id="fProp"></span></div>
+        <div class="bar tank" role="img" id="fTank" aria-label="Propellant remaining"><i id="fTankNow"></i><i class="g" id="fTankPlan"></i></div>
+        <div class="meter" style="margin-top:6px"><span>total mass</span><span id="fMass"></span></div>
+        <div class="meter"><span>&Delta;v still available</span><span id="fDvLeft"></span></div>
+        <p class="note" id="fTankNote"></p>
+      </div>
+      <div id="fLastBox" hidden>
+        <h3>Last maneuver</h3>
+        <p class="brief" id="fLastHead" style="margin:0 0 6px"></p>
+        <div class="grid" id="fLast"></div>
+      </div>
+      <div>
+        <h3>Archive of the arcs flown</h3>
+        <div class="arch" id="fArch" tabindex="0" aria-label="Orbital elements of each arc flown"></div>
+        <p class="note">One entry per Keplerian arc, newest first. a, p, e, i, &Omega;, &omega; are constant on an arc; M is given at its start and at its end.</p>
+      </div>
+      <div>
+        <h3>Time</h3>
+        <div class="row">
+          <button class="btn" id="fPause" aria-pressed="false">Pause</button>
+          <button class="btn" id="fPeri">To periapsis</button>
+          <button class="btn" id="fApo">To apoapsis</button>
+          <button class="btn" id="fAN">To ascending node</button>
+          <button class="btn" id="fDN">To descending node</button>
+          <button class="btn" id="fReset">Reset to start orbit</button>
+        </div>
+      </div>
+    </div>
+
+    <p class="foot">Earth: &mu; = 398600.4 km&sup3;/s&sup2;, R = 6371 km. Satellite: 1000 kg at the start (600 kg of propellant in free flight), I<sub>sp</sub> = 320 s. Between burns the motion is the exact two-body solution. Keys: space pauses, B burns; in 3D, drag or use the arrow keys to rotate the view; the labels r, &theta;, h at the satellite are the Hill base.<br>Made for the graduate course in orbital mechanics at the Technical University of Munich, WS 2026/27.<br>&copy; 2026 Dr. Marcello Romano. Released under the MIT License. Provided as is, for educational purposes, without warranty of any kind.<br>The code was developed with a code-by-intent approach: the author defined the requirements and the physics, and directed and reviewed the work; an AI assistant (Claude, Anthropic) wrote the code. The author decided and reviewed all of its content; as stated in the license, it is provided as is, without warranty or liability. It may still contain mistakes. Please report mistakes to the author.</p>
+  </div>
+</div>
+
+<script>
+/* © 2026 Dr. Marcello Romano. Released under the MIT License. Provided as is, for educational purposes, without warranty of any kind.
+   The code was developed with a code-by-intent approach: the author defined the requirements and the physics, and directed and reviewed the work; an AI assistant (Claude, Anthropic) wrote the code. The author decided and reviewed all of its content; as stated in the license, it is provided as is, without warranty or liability. It may still contain mistakes. Please report mistakes to the author.  */
+"use strict";
+/* ===== PHYSICS-BEGIN: pure functions, no DOM (tested separately) ===== */
+const MU = 398600.435507, RE = 6371, G0 = 9.80665e-3, ISP = 320, M0 = 1000, REENTRY = 100; // km, s, kg
+const V = {
+  add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]], sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],
+  mul:(a,k)=>[a[0]*k,a[1]*k,a[2]*k], dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+  cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+  norm:a=>Math.hypot(a[0],a[1],a[2]), unit:a=>{const n=Math.hypot(a[0],a[1],a[2]);return [a[0]/n,a[1]/n,a[2]/n];}
+};
+/* Orbit through the state (r, v): elements and the perifocal basis P, Q, W. */
+function orbitFromState(r, v){
+  const rn = V.norm(r), h = V.cross(r, v), hn = V.norm(h);
+  const ev = V.sub(V.mul(V.cross(v, h), 1/MU), V.mul(r, 1/rn));
+  const e = V.norm(ev), eps = V.dot(v, v)/2 - MU/rn, a = -MU/(2*eps), p = hn*hn/MU;
+  const W = V.mul(h, 1/hn), P = e > 1e-9 ? V.mul(ev, 1/e) : V.mul(r, 1/rn), Q = V.cross(W, P);
+  const f0 = Math.atan2(V.dot(r, Q), V.dot(r, P));
+  const o = {a, e, p, eps, h:hn, W, P, Q, f0, bound: eps < 0 && e < 1};
+  if (o.bound){
+    o.n = Math.sqrt(MU/(a*a*a)); o.period = 2*Math.PI/o.n; o.rp = a*(1-e); o.ra = a*(1+e);
+    const E0 = Math.atan2(Math.sqrt(1-e*e)*Math.sin(f0), e + Math.cos(f0));
+    o.M0 = E0 - e*Math.sin(E0);
+  } else { o.rp = p/(1+e); o.ra = Infinity; }
+  return o;
+}
+function solveKepler(M, e){
+  M = ((M % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI);
+  let E = e < 0.8 ? M : Math.PI;
+  for (let i = 0; i < 60; i++){ const d = (E - e*Math.sin(E) - M)/(1 - e*Math.cos(E)); E -= d; if (Math.abs(d) < 1e-13) break; }
+  return E;
+}
+/* Exact state on a bound orbit, a time dt after the state that defined it. */
+function stateAt(o, dt){
+  const E = solveKepler(o.M0 + o.n*dt, o.e), c = Math.cos(E), s = Math.sin(E), b = Math.sqrt(1 - o.e*o.e);
+  const rn = o.a*(1 - o.e*c), k = Math.sqrt(MU*o.a)/rn;
+  return { r: V.add(V.mul(o.P, o.a*(c - o.e)), V.mul(o.Q, o.a*b*s)), v: V.add(V.mul(o.P, -k*s), V.mul(o.Q, k*b*c)) };
+}
+/* Hill vector base at a state, and the velocity after an impulse given in that base (m/s in, km/s inside). */
+function hillBase(r, v){ const rh = V.unit(r), hh = V.unit(V.cross(r, v)); return {rh, th: V.cross(hh, rh), hh}; }
+function impulse(r, v, dvR, dvT, dvN){
+  const b = hillBase(r, v);
+  return V.add(v, V.add(V.mul(b.rh, dvR/1000), V.add(V.mul(b.th, dvT/1000), V.mul(b.hh, dvN/1000))));
+}
+/* Time to wait until the mean anomaly equals Mtarget. */
+function timeToMeanAnomaly(o, dtNow, Mtarget){
+  const Mnow = o.M0 + o.n*dtNow; let d = (Mtarget - Mnow) % (2*Math.PI); if (d < 1e-9) d += 2*Math.PI; return d/o.n;
+}
+function meanAnomalyOfDirection(o, dir){
+  const f = Math.atan2(V.dot(dir, o.Q), V.dot(dir, o.P));
+  const E = Math.atan2(Math.sqrt(1-o.e*o.e)*Math.sin(f), o.e + Math.cos(f)); return E - o.e*Math.sin(E);
+}
+const MP0 = 600;                                                          // propellant load in free flight, kg (dry mass M0 - MP0)
+const propellant = dv => M0*(1 - Math.exp(-(dv/1000)/(ISP*G0)));        // kg, dv in m/s
+const vCirc = r => Math.sqrt(MU/r), vis = (r, a) => Math.sqrt(MU*(2/r - 1/a));
+const hohmann = (r1, r2) => { const a = (r1+r2)/2; return 1000*(Math.abs(vis(r1,a)-vCirc(r1)) + Math.abs(vCirc(r2)-vis(r2,a))); };
+const planeAngle = (W, Wt) => Math.acos(Math.max(-1, Math.min(1, V.dot(W, Wt))))*180/Math.PI;
+function circularState(alt){ const r = RE + alt; return {r:[r,0,0], v:[0,vCirc(r),0]}; }
+function periapsisState(altP, altA){ const rp = RE+altP, ra = RE+altA; return {r:[rp,0,0], v:[0,vis(rp,(rp+ra)/2),0]}; }
+const TILT = 10*Math.PI/180;
+const LEVELS = [
+  { name:"Raise the apogee", start:circularState(500), target:{hp:500, ha:2000},
+    brief:"You are on a circular orbit at 500 km. Reach an orbit with perigee at 500 km and apogee at 2000 km, with one burn.",
+    par: 1000*(vis(RE+500,(2*RE+2500)/2) - vCirc(RE+500)),
+    lesson:"A tangential burn leaves the burn point where it is and moves the opposite side of the orbit. On a circular orbit every point is an apse, so the burn point became the perigee." },
+  { name:"Circularize higher", start:circularState(500), target:{hp:2000, ha:2000},
+    brief:"From the circular orbit at 500 km, reach the circular orbit at 2000 km. The two orbits do not intersect.",
+    par: hohmann(RE+500, RE+2000),
+    lesson:"A single impulse reaches only orbits that intersect the current one. You needed a transfer orbit touching both circles, and a second burn at its apogee: this is the Hohmann transfer of Lecture 6." },
+  { name:"Lower the perigee", start:periapsisState(500, 8000), target:{hp:300, ha:8000},
+    brief:"Your orbit is 500 km by 8000 km. Lower the perigee to 300 km and keep the apogee at 8000 km. Choose where to burn.",
+    par: 1000*(vis(RE+8000,(2*RE+8500)/2) - vis(RE+8000,(2*RE+8300)/2)),
+    lesson:"A burn at the apoapsis changes the periapsis. A retrograde burn lowers the opposite apse. Burning at the perigee instead would have changed the apogee." },
+  { name:"Come down", start:circularState(2000), target:{hp:500, ha:500},
+    brief:"From the circular orbit at 2000 km, reach the circular orbit at 500 km. Watch your speed after each burn.",
+    par: hohmann(RE+2000, RE+500),
+    lesson:"You braked twice, and you are now faster than before: the lower orbit has a larger speed and a shorter period. Thrusting against the velocity makes the satellite, on average, move faster." },
+  { name:"Change the plane", start:circularState(800), target:{hp:800, ha:800, W:[0,-Math.sin(TILT),Math.cos(TILT)], node:[1,0,0]},
+    brief:"Rotate the orbital plane by 10 degrees about the marked node line, and keep the orbit circular at 800 km. Watch the edge-on view.",
+    par: 1000*2*vCirc(RE+800)*Math.sin(TILT/2),
+    lesson:"A normal impulse rotates the plane about the radius vector, so the burn must happen on the node line. A purely normal impulse also adds speed: the cheapest burn rotates the velocity without changing its size, which needs a small retrograde transversal part." },
+];
+LEVELS.forEach(L => { L.budget = Math.ceil(L.par*1.6/10)*10; });
+const TOL_KM = 20, TOL_DEG = 0.3;
+function matches(o, t){
+  if (!o.bound) return false;
+  const okP = Math.abs(o.rp - RE - t.hp) <= TOL_KM, okA = Math.abs(o.ra - RE - t.ha) <= TOL_KM;
+  const okW = !t.W || planeAngle(o.W, t.W) <= TOL_DEG;
+  return okP && okA && okW;
+}
+/* Classical orbital elements (angles in degrees) from the state, in the ECI vector basis.
+   Conventions at the singularities: equatorial orbit -> Omega = 0 (node on e1); circular orbit -> omega = 0 (M counted from the node). */
+const D2R = Math.PI/180, wrap360 = x => ((x % 360) + 360) % 360, wrap180 = x => wrap360(x + 180) - 180;
+function coeFromState(r, v){
+  const o = orbitFromState(r, v), rn = V.norm(r), hv = V.cross(r, v);
+  const ev = V.sub(V.mul(V.cross(v, hv), 1/MU), V.mul(r, 1/rn));
+  const equatorial = Math.hypot(hv[0], hv[1])/o.h < 1e-9, circular = o.e < 1e-9;
+  const N = equatorial ? [1,0,0] : V.unit([-hv[1], hv[0], 0]), T = V.cross(o.W, N);
+  const Om = equatorial ? 0 : Math.atan2(hv[0], -hv[1]);
+  const w = circular ? 0 : Math.atan2(V.dot(ev, T), V.dot(ev, N));
+  const f = Math.atan2(V.dot(r, T), V.dot(r, N)) - w;
+  let M = NaN;
+  if (o.bound){ const E = Math.atan2(Math.sqrt(1-o.e*o.e)*Math.sin(f), o.e + Math.cos(f)); M = E - o.e*Math.sin(E); }
+  return { a:o.a, e:o.e, i:Math.acos(Math.max(-1, Math.min(1, o.W[2])))/D2R, Om:wrap360(Om/D2R), w:wrap360(w/D2R), M:wrap360(M/D2R), f:wrap360(f/D2R),
+           N, T, equatorial, circular, bound:o.bound, p:o.p, rp:o.rp, ra:o.ra, period:o.period };
+}
+function stateFromCoe(a, e, iDeg, OmDeg, wDeg, MDeg){
+  const ci = Math.cos(iDeg*D2R), si = Math.sin(iDeg*D2R), cO = Math.cos(OmDeg*D2R), sO = Math.sin(OmDeg*D2R), cw = Math.cos(wDeg*D2R), sw = Math.sin(wDeg*D2R);
+  const P = [cO*cw - sO*sw*ci, sO*cw + cO*sw*ci, sw*si], Q = [-cO*sw - sO*cw*ci, -sO*sw + cO*cw*ci, cw*si];
+  const E = solveKepler(MDeg*D2R, e), c = Math.cos(E), s = Math.sin(E), b = Math.sqrt(1 - e*e), rn = a*(1 - e*c), k = Math.sqrt(MU*a)/rn;
+  return { r: V.add(V.mul(P, a*(c - e)), V.mul(Q, a*b*s)), v: V.add(V.mul(P, -k*s), V.mul(Q, k*b*c)) };
+}
+const stars = (used, par) => used <= par*1.02 ? 3 : used <= par*1.15 ? 2 : 1;
+/* ===== PHYSICS-END ===== */
+
+/* ---------- game state ---------- */
+const $ = id => document.getElementById(id);
+const S = { level:0, orbit:null, t:0, arcs:[], dvUsed:0, burns:0, paused:false, rate:300, done:null, coast:null, best:{} };
+try { S.best = JSON.parse(localStorage.getItem("om-tum-reboost-best") || localStorage.getItem("reboost-best") || "{}"); } catch(e){}
+const saveBest = () => { try { localStorage.setItem("om-tum-reboost-best", JSON.stringify(S.best)); } catch(e){} };
+const reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function loadLevel(i){
+  S.level = i; const L = LEVELS[i];
+  S.orbit = orbitFromState(L.start.r, L.start.v); S.t = 0; S.arcs = []; delete $("mArch").dataset.key; S.dvUsed = 0; S.burns = 0; S.done = null; S.coast = null;
+  S.paused = reduced; S.elapsed = 0; S.scale = null;
+  $("title").textContent = "Mission " + (i+1) + ": " + L.name; $("brief").textContent = L.brief;
+  $("result").hidden = true; $("burnBox").hidden = false;
+  $("axN").hidden = !L.target.W; $("toNode").hidden = !L.target.W;
+  const lim = Math.max(300, Math.ceil(L.budget/100)*100);
+  for (const k of ["T","R","N"]){ const s = $("s"+k); s.min = -lim; s.max = lim; s.step = 1; s.value = 0; $("n"+k).value = 0; }
+  drawLevels(); syncPause(); refresh();
+}
+function drawLevels(){
+  const box = $("levels"); box.textContent = "";
+  LEVELS.forEach((L, i) => {
+    const b = document.createElement("button"); b.textContent = i+1; b.title = L.name;
+    b.setAttribute("aria-label", "Mission " + (i+1) + ": " + L.name);
+    if (i === S.level) b.setAttribute("aria-current", "true");
+    if (S.best[i]){ const st = document.createElement("span"); st.className = "st"; st.textContent = "★".repeat(S.best[i].stars); b.appendChild(st); }
+    b.onclick = () => loadLevel(i); box.appendChild(b);
+  });
+}
+const plan = () => ({R:+$("nR").value || 0, T:+$("nT").value || 0, N: LEVELS[S.level].target.W ? (+$("nN").value || 0) : 0});
+const planMag = p => Math.hypot(p.R, p.T, p.N);
+function now(){ return stateAt(S.orbit, S.t); }
+function ghostOrbit(){
+  const p = plan(); if (planMag(p) === 0) return null;
+  const s = now(); return orbitFromState(s.r, impulse(s.r, s.v, p.R, p.T, p.N));
+}
+function doBurn(){
+  const p = plan(), mag = planMag(p), L = LEVELS[S.level];
+  if (S.done || mag === 0 || S.dvUsed + mag > L.budget + 1e-9) return;
+  const s = now(), o = orbitFromState(s.r, impulse(s.r, s.v, p.R, p.T, p.N));
+  { const u = S.orbit, span = Math.min(S.t, u.period), n = Math.max(2, Math.ceil(240*span/u.period)), pts = [];   // arc just flown (at most one revolution)
+    for (let i = 0; i <= n; i++) pts.push(stateAt(u, S.t - span + span*i/n).r);
+    S.arcs.push({pts, n:S.burns + 1, o:u, dur:S.t, p}); }
+  S.dvUsed += mag; S.burns++; S.orbit = o; S.t = 0; S.coast = null;
+  for (const k of ["T","R","N"]){ $("s"+k).value = 0; $("n"+k).value = 0; }
+  if (!o.bound) return finish(false, "Escape", "The satellite left on an open orbit. Its energy became positive.");
+  if (matches(o, L.target)) return finish(true);
+  if (S.dvUsed >= L.budget - 0.5) return finish(false, "Out of propellant", "The budget is spent and the target orbit is not reached.");
+  refresh();
+}
+function finish(win, title, text){
+  const L = LEVELS[S.level]; S.done = win ? "win" : "fail";
+  const box = $("result"); box.hidden = false; box.className = "msg " + (win ? "win" : "fail"); $("burnBox").hidden = true;
+  if (win){
+    const st = stars(S.dvUsed, L.par);
+    if (!S.best[S.level] || S.dvUsed < S.best[S.level].dv){ S.best[S.level] = {dv:S.dvUsed, stars:st}; saveBest(); }
+    $("stars").textContent = "★".repeat(st) + "☆".repeat(3-st);
+    $("resTitle").textContent = "Target orbit reached";
+    $("resText").textContent = "You used " + S.dvUsed.toFixed(0) + " m/s in " + S.burns + (S.burns === 1 ? " burn" : " burns") + " and " + propellant(S.dvUsed).toFixed(1) + " kg of propellant. The ideal value for the exact target orbit is " + L.par.toFixed(0) + " m/s; the tolerance of " + TOL_KM + " km lets you save a little.";
+    $("resLesson").textContent = L.lesson;
+  } else {
+    $("stars").textContent = ""; $("resTitle").textContent = title; $("resText").textContent = text;
+    $("resLesson").textContent = "Restart the mission and plan the burn with the preview: the dotted orbit and the column “after burn” show the result before you spend propellant.";
+  }
+  $("next").hidden = !win || S.level === LEVELS.length - 1; drawLevels(); refresh();
+}
+
+/* ---------- panel ---------- */
+const km = x => isFinite(x) ? x.toFixed(0) : "∞";
+function refresh(){
+  const L = LEVELS[S.level], o = S.orbit, g = ghostOrbit(), s = now(), t = L.target;
+  const rn = V.norm(s.r), vn = V.norm(s.v);
+  const rows = [["", "now", "after burn", "target"]];
+  const cell = (val, ok) => ({val, ok});
+  const hp = x => x.bound || isFinite(x.rp) ? km(x.rp - RE) : "", ha = x => x.bound ? km(x.ra - RE) : "∞";
+  rows.push(["perigee altitude [km]", cell(hp(o), Math.abs(o.rp-RE-t.hp) <= TOL_KM), g ? cell(hp(g), g.bound && Math.abs(g.rp-RE-t.hp) <= TOL_KM) : "", km(t.hp)]);
+  rows.push(["apogee altitude [km]", cell(ha(o), o.bound && Math.abs(o.ra-RE-t.ha) <= TOL_KM), g ? cell(ha(g), g.bound && Math.abs(g.ra-RE-t.ha) <= TOL_KM) : "", km(t.ha)]);
+  if (t.W) rows.push(["angle to target plane [deg]", cell(planeAngle(o.W, t.W).toFixed(2), planeAngle(o.W, t.W) <= TOL_DEG), g ? cell(planeAngle(g.W, t.W).toFixed(2), planeAngle(g.W, t.W) <= TOL_DEG) : "", "0.00"]);
+  const tgo = targetOrbit(t), fa = x => x.bound ? km(x.a) : "", fp = x => km(x.p);
+  rows.push(["semimajor axis a [km]", fa(o), g ? fa(g) : "", km(tgo.a)]);
+  rows.push(["semilatus rectum p [km]", fp(o), g ? fp(g) : "", km(tgo.p)]);
+  rows.push(["eccentricity", o.e.toFixed(4), g ? g.e.toFixed(4) : "", tgo.e.toFixed(4)]);
+  rows.push(["period [min]", o.bound ? (o.period/60).toFixed(1) : "", g && g.bound ? (g.period/60).toFixed(1) : "", ""]);
+  rows.push(["altitude [km]", km(rn - RE), "", ""]);
+  rows.push(["speed [km/s]", vn.toFixed(3), g ? V.norm(impulse(s.r, s.v, plan().R, plan().T, plan().N)).toFixed(3) : "", ""]);
+  rows.push(["flight-path angle [deg]", (Math.asin(V.dot(s.r, s.v)/(rn*vn))*180/Math.PI).toFixed(1), "", ""]);
+  const box = $("orbit"); box.textContent = "";
+  rows.forEach((r, i) => r.forEach((c, j) => {
+    const d = document.createElement("div");
+    if (i === 0) d.className = "h"; else if (j === 0) d.className = "k"; else d.className = "v " + ["","now","gh","tg"][j] + (c && c.ok ? " ok" : "");
+    d.textContent = c && c.val !== undefined ? c.val : c; box.appendChild(d);
+  }));
+  const mag = planMag(plan()), left = L.budget - S.dvUsed;
+  $("thisDv").textContent = mag.toFixed(0) + " m/s, " + (propellant(S.dvUsed + mag) - propellant(S.dvUsed)).toFixed(1) + " kg";
+  $("burn").disabled = !!S.done || mag === 0 || mag > left + 1e-9;
+  $("burn").textContent = mag > left + 1e-9 ? "Over budget" : "Burn now";
+  $("dvUsed").textContent = S.dvUsed.toFixed(0) + " / " + L.budget + " m/s";
+  $("dvBar").style.width = Math.min(100, 100*S.dvUsed/L.budget) + "%";
+  $("prop").textContent = propellant(S.dvUsed).toFixed(1) + " kg";
+  $("mass").textContent = (M0 - propellant(S.dvUsed)).toFixed(1) + " kg of " + M0;
+  const circ = o.e < 0.002; $("toPeri").disabled = $("toApo").disabled = circ || !!S.done; $("apseNote").hidden = !circ;
+  $("toNode").disabled = !!S.done;
+  { const box = $("mArch"), sg = x => (x > 0 ? "+" : "") + x.toFixed(0), dur = x => x >= 3600 ? (x/3600).toFixed(2) + " h" : (x/60).toFixed(1) + " min";
+    const list = S.arcs.concat([{cur:true, n:S.burns + 1, o, dur:S.t}]).reverse(), key = S.level + ":" + S.burns;
+    if (box.dataset.key !== key){ box.dataset.key = key; box.textContent = "";
+      list.forEach(A => { const u = A.o, d = document.createElement("div"); d.className = "arc" + (A.cur ? " cur" : "");
+        const el = [["a", u.bound ? km(u.a) + " km" : "open"], ["p", km(u.p) + " km"], ["e", u.e.toFixed(5)], ["h<sub>P</sub>", km(u.rp - RE) + " km"], ["h<sub>A</sub>", u.bound ? km(u.ra - RE) + " km" : "∞"], ["τ", u.bound ? (u.period/60).toFixed(1) + " min" : "none"]];
+        d.innerHTML = "<b>Arc " + A.n + (A.cur ? (S.done ? " (final)" : " (in flight)") : "") + "</b><div class='sub'></div><div class='el'>" + el.map(x => "<span><i>" + x[0] + "</i>" + x[1] + "</span>").join("") + "</div>";
+        if (!A.cur) d.querySelector(".sub").textContent = "flown for " + dur(A.dur) + ", ended by burn " + A.n + ": radial " + sg(A.p.R) + ", transversal " + sg(A.p.T) + (L.target.W ? ", normal " + sg(A.p.N) : "") + " m/s";
+        box.appendChild(d); }); }
+    box.firstChild.querySelector(".sub").textContent = "flown for " + dur(S.t) + (S.burns ? ", started by burn " + S.burns : ", start orbit"); }
+  const el = S.elapsed || 0, hh = Math.floor(el/3600), mm = Math.floor(el%3600/60);
+  $("clock").textContent = "mission time " + String(hh).padStart(2,"0") + " h " + String(mm).padStart(2,"0") + " min" + (S.coast ? "  ·  coasting" : S.paused ? "  ·  paused" : "");
+}
+function link(k){
+  const s = $("s"+k), n = $("n"+k);
+  s.oninput = () => { n.value = s.value; refresh(); };
+  n.oninput = () => { s.value = n.value; refresh(); };
+}
+["T","R","N"].forEach(link);
+function syncPause(){ $("pause").textContent = S.paused ? "Resume" : "Pause"; $("pause").setAttribute("aria-pressed", S.paused); }
+$("pause").onclick = () => { S.paused = !S.paused; S.coast = null; syncPause(); refresh(); };
+$("burn").onclick = doBurn;
+$("zero").onclick = () => { for (const k of ["T","R","N"]){ $("s"+k).value = 0; $("n"+k).value = 0; } refresh(); };
+$("restart").onclick = $("retry").onclick = () => loadLevel(S.level);
+$("next").onclick = () => loadLevel(Math.min(LEVELS.length-1, S.level+1));
+function coastTo(M){ if (S.done || !S.orbit.bound) return; S.coast = S.t + timeToMeanAnomaly(S.orbit, S.t, M); S.paused = false; syncPause(); }
+$("toPeri").onclick = () => coastTo(0);
+$("toApo").onclick = () => coastTo(Math.PI);
+$("toNode").onclick = () => {
+  const o = S.orbit, t = LEVELS[S.level].target; let line = V.cross(o.W, t.W);
+  if (V.norm(line) < 1e-6) line = t.node; line = V.unit(line);
+  const a = timeToMeanAnomaly(o, S.t, meanAnomalyOfDirection(o, line)), b = timeToMeanAnomaly(o, S.t, meanAnomalyOfDirection(o, V.mul(line,-1)));
+  S.coast = S.t + Math.min(a, b); S.paused = false; syncPause();
+};
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (MODE === "free"){
+    if (e.code === "Space"){ e.preventDefault(); $("fPause").click(); }
+    if (e.key === "b" || e.key === "B") burnF();
+    const st = 0.08, k = {ArrowLeft:[-st,0], ArrowRight:[st,0], ArrowUp:[0,st], ArrowDown:[0,-st]}[e.key];
+    if (k){ e.preventDefault(); F.az += k[0]; F.el = Math.max(-1.55, Math.min(1.55, F.el + k[1])); }
+    return;
+  }
+  if (e.code === "Space"){ e.preventDefault(); $("pause").click(); }
+  if (e.key === "b" || e.key === "B") doBurn();
+});
+
+/* ---------- drawing ---------- */
+const cv = $("view"), cx = cv.getContext("2d");
+let Wd = 0, Hd = 0;
+function resize(){ const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; Wd = r.width; Hd = r.height; cv.width = Math.round(Wd*d); cv.height = Math.round(Hd*d); cx.setTransform(d,0,0,d,0,0); }
+window.addEventListener("resize", resize);
+const starsBg = Array.from({length:170}, (_, i) => { const a = Math.sin(i*12.9898)*43758.5453, b = Math.sin(i*78.233)*12543.123; return [a-Math.floor(a), b-Math.floor(b), 0.4+((i*7)%10)/14]; });
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COL = {now:css("--now"), target:css("--target"), ghost:css("--ghost"), ink2:css("--ink-2"), ink3:css("--ink-3"), bad:css("--bad")};
+function orbitPath(o, toXY){
+  cx.beginPath(); const fmax = o.bound ? Math.PI : Math.acos(-1/o.e) - 0.05; let first = true;
+  for (let i = 0; i <= 240; i++){
+    const f = -fmax + 2*fmax*i/240, r = o.p/(1 + o.e*Math.cos(f));
+    const pt = V.add(V.mul(o.P, r*Math.cos(f)), V.mul(o.Q, r*Math.sin(f))), q = toXY(pt);
+    if (first){ cx.moveTo(q[0], q[1]); first = false; } else cx.lineTo(q[0], q[1]);
+  }
+  if (o.bound) cx.closePath();
+}
+function targetOrbit(t){
+  const rp = RE+t.hp, ra = RE+t.ha, W = t.W || [0,0,1], P = [1,0,0], Q = V.cross(W, P), a = (rp+ra)/2, e = (ra-rp)/(ra+rp);
+  return {a, e, p:a*(1-e*e), P, Q, W, bound:true, ra, rp};
+}
+function draw(){
+  const L = LEVELS[S.level], o = S.orbit, g = ghostOrbit(), tg = targetOrbit(L.target), s = now();
+  let ext = Math.max(isFinite(o.ra) ? o.ra : 0, tg.ra, g && g.bound ? Math.min(g.ra, 60000) : 0, V.norm(s.r))*1.12;
+  const want = Math.min(Wd, Hd)/2/ext; S.scale = S.scale ? S.scale + (want - S.scale)*0.08 : want;
+  const k = S.scale, ox = Wd/2, oy = Hd/2 + 8, toXY = p => [ox + p[0]*k, oy - p[1]*k];
+  cx.clearRect(0, 0, Wd, Hd);
+  for (const st of starsBg){ cx.globalAlpha = st[2]*0.7; cx.fillStyle = "#fff"; cx.fillRect(st[0]*Wd, st[1]*Hd, 1.3, 1.3); } cx.globalAlpha = 1;
+  // planet
+  const R = RE*k, gr = cx.createRadialGradient(ox - R*0.35, oy - R*0.35, R*0.1, ox, oy, R);
+  gr.addColorStop(0, "#63e0c5"); gr.addColorStop(0.45, "#128f9c"); gr.addColorStop(1, "#0a2a5e");
+  cx.fillStyle = "rgba(74,163,255,0.10)"; cx.beginPath(); cx.arc(ox, oy, R*1.07, 0, 7); cx.fill();
+  cx.fillStyle = gr; cx.beginPath(); cx.arc(ox, oy, R, 0, 7); cx.fill();
+  // node line (plane-change mission)
+  if (L.target.W){ cx.strokeStyle = COL.ink3; cx.setLineDash([2,6]); cx.lineWidth = 1; cx.beginPath(); cx.moveTo(ox - ext*k, oy); cx.lineTo(ox + ext*k, oy); cx.stroke(); cx.setLineDash([]);
+    cx.fillStyle = COL.ink3; cx.font = "12px Barlow, sans-serif"; cx.fillText("node line", ox + tg.ra*k + 10, oy - 6); }
+  // orbits
+  cx.lineWidth = 2; cx.setLineDash([7,6]); cx.strokeStyle = COL.target; orbitPath(tg, toXY); cx.stroke();
+  cx.setLineDash([]); cx.strokeStyle = o.bound && o.rp < RE + REENTRY ? COL.bad : COL.now; orbitPath(o, toXY); cx.stroke();
+  if (g){ cx.setLineDash([2,5]); cx.strokeStyle = g.bound && g.rp >= RE + REENTRY ? COL.ghost : COL.bad; orbitPath(g, toXY); cx.stroke(); cx.setLineDash([]); }
+  // arcs flown before each burn, and the burn points
+  cx.font = "12px Barlow, sans-serif";
+  for (const A of S.arcs){ cx.strokeStyle = cx.fillStyle = "#e9edff"; cx.lineWidth = 1.7; cx.beginPath();
+    A.pts.forEach((pt, i) => { const z = toXY(pt); if (i) cx.lineTo(z[0], z[1]); else cx.moveTo(z[0], z[1]); }); cx.stroke();
+    const z = toXY(A.pts[A.pts.length - 1]); cx.beginPath(); cx.arc(z[0], z[1], 3.5, 0, 7); cx.fill(); cx.fillText("burn " + A.n, z[0] + 7, z[1] + 14); }
+  // apse markers of the current orbit
+  if (o.bound && o.e >= 0.002){
+    cx.fillStyle = COL.ink2; cx.font = "12px Barlow, sans-serif";
+    const pp = toXY(V.mul(o.P, o.rp)), pa = toXY(V.mul(o.P, -o.ra));
+    for (const [q, lab] of [[pp, "periapsis"], [pa, "apoapsis"]]){ cx.beginPath(); cx.arc(q[0], q[1], 3, 0, 7); cx.fill(); cx.fillText(lab, q[0] + 7, q[1] - 7); }
+  }
+  // satellite, velocity, planned impulse
+  const q = toXY(s.r), b = hillBase(s.r, s.v);
+  const arrow = (vec, len, col) => { const n = Math.hypot(vec[0], vec[1]); if (n < 1e-9) return; const ux = vec[0]/n, uy = -vec[1]/n, x2 = q[0] + ux*len, y2 = q[1] + uy*len;
+    cx.strokeStyle = cx.fillStyle = col; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(q[0], q[1]); cx.lineTo(x2, y2); cx.stroke();
+    cx.beginPath(); cx.moveTo(x2, y2); cx.lineTo(x2 - ux*8 - uy*4, y2 - uy*8 + ux*4); cx.lineTo(x2 - ux*8 + uy*4, y2 - uy*8 - ux*4); cx.closePath(); cx.fill(); };
+  arrow(s.v, 34, COL.now);
+  const p = plan(); if (planMag(p) > 0){ const d = V.add(V.mul(b.rh, p.R), V.mul(b.th, p.T)); arrow(d, 16 + 30*Math.min(1, Math.hypot(p.R, p.T)/600), COL.ghost); }
+  cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(q[0], q[1], 5, 0, 7); cx.fill();
+  cx.strokeStyle = COL.now; cx.lineWidth = 2; cx.beginPath(); cx.arc(q[0], q[1], 9, 0, 7); cx.stroke();
+  // edge-on inset for the plane-change mission: view along the node line
+  if (L.target.W){
+    const bw = 150, bh = 96, bx = Wd - bw - 16, by = Hd - bh - 14, mx = bx + bw/2, my = by + bh/2 + 8, len = 56;
+    cx.fillStyle = "rgba(6,11,26,.75)"; cx.strokeStyle = "#2a3a6b"; cx.lineWidth = 1; cx.beginPath(); cx.rect(bx, by, bw, bh); cx.fill(); cx.stroke();
+    cx.fillStyle = COL.ink2; cx.font = "12px Barlow, sans-serif"; cx.fillText("edge-on view (angles \u00d7 3)", bx + 8, by + 16);
+    const edge = (Wv, col, dash) => { const ang = 3*Math.atan2(-Wv[1], Wv[2]); cx.strokeStyle = col; cx.setLineDash(dash); cx.lineWidth = 2; cx.beginPath();
+      cx.moveTo(mx - len*Math.cos(ang), my + len*Math.sin(ang)); cx.lineTo(mx + len*Math.cos(ang), my - len*Math.sin(ang)); cx.stroke(); cx.setLineDash([]); };
+    edge(L.target.W, COL.target, [7,6]); edge(o.W, COL.now, []); if (g) edge(g.W, COL.ghost, [2,5]);
+    cx.fillStyle = "#128f9c"; cx.beginPath(); cx.arc(mx, my, 7, 0, 7); cx.fill();
+  }
+}
+
+/* ---------- loop ---------- */
+let last = performance.now(), tick = 0;
+function frame(nowMs){
+  const dtReal = Math.min(0.05, (nowMs - last)/1000); last = nowMs;
+  if (MODE === "free"){ stepF(dtReal); draw3D(); if (++tick % 6 === 0) refreshF(); requestAnimationFrame(frame); return; }
+  if (!S.paused && !S.done && S.orbit.bound){
+    let dt = dtReal*(S.coast ? Math.max(S.rate, S.orbit.period/2.5) : S.rate);
+    if (S.coast && S.t + dt >= S.coast){ dt = S.coast - S.t; S.coast = null; S.paused = true; syncPause(); }
+    const o = S.orbit, revBefore = Math.floor((o.M0 + o.n*S.t)/(2*Math.PI));
+    S.t += dt; S.elapsed = (S.elapsed || 0) + dt;
+    // Re-entry must not depend on the frame rate: besides the sampled radius, a step that passes the periapsis of an orbit whose periapsis is too low is also a re-entry.
+    const passedPeri = Math.floor((o.M0 + o.n*S.t)/(2*Math.PI)) > revBefore;
+    const r = V.norm(now().r);
+    if (r < RE + REENTRY || (o.rp < RE + REENTRY && passedPeri)) finish(false, "Re-entry", "The perigee dropped into the atmosphere, below " + REENTRY + " km, and the satellite was lost.");
+  }
+  draw(); if (++tick % 6 === 0) refresh();
+  requestAnimationFrame(frame);
+}
+/* ================= 3D free flight ================= */
+let MODE = "missions";
+const VIEW0 = {az:0.6, el:0.4};
+const F = { orbit:null, start:null, t:0, elapsed:0, paused:false, coast:null, dvUsed:0, burns:0, last:null, arcs:[], az:VIEW0.az, el:VIEW0.el, scale:null };
+const PRESETS = [
+  ["Example", [12000, 0.3, 40, 50, 60, 30]], ["ISS-like", [6791, 0.001, 51.6, 40, 0, 0]], ["GTO", [24400, 0.73, 6, 20, 178, 0]],
+  ["Molniya", [26560, 0.74, 63.4, 80, 270, 0]], ["GEO", [42164, 0, 0, 0, 0, 0]]
+];
+const CID = ["cA","cE","cI","cO","cW","cM"];
+PRESETS.forEach(([name, c]) => { const b = document.createElement("button"); b.className = "btn"; b.textContent = name;
+  b.onclick = () => { CID.forEach((id, i) => { $(id).value = c[i]; }); setOrbitF(); }; $("presets").appendChild(b); });
+function setOrbitF(){
+  const [a, e, i, Om, w, M] = CID.map(id => parseFloat($(id).value)), err = $("fErr");
+  let msg = "";
+  if (![a, e, i, Om, w, M].every(isFinite)) msg = "Enter a number for each of the six elements.";
+  else if (e < 0 || e >= 1) msg = "The eccentricity must satisfy 0 ≤ e < 1 (closed orbit).";
+  else if (i < 0 || i > 180) msg = "The inclination must be between 0 and 180 deg.";
+  else if (a*(1-e) < RE + REENTRY) msg = "The periapsis a(1 − e) must be at least " + (RE + REENTRY) + " km from the centre of the Earth (100 km of altitude).";
+  err.hidden = !msg; err.textContent = msg; if (msg) return;
+  F.start = stateFromCoe(a, e, i, Om, w, M); F.orbit = orbitFromState(F.start.r, F.start.v);
+  F.t = 0; F.elapsed = 0; F.coast = null; F.dvUsed = 0; F.burns = 0; F.last = null; F.arcs = []; delete $("fArch").dataset.key; F.scale = null; F.paused = reduced;
+  zeroF(); syncPauseF(); refreshF();
+}
+const planF = () => ({R:+$("fnR").value || 0, T:+$("fnT").value || 0, N:+$("fnN").value || 0});
+const nowF = () => stateAt(F.orbit, F.t);
+function zeroF(){ for (const k of ["R","T","N"]){ $("fs"+k).value = 0; $("fn"+k).value = 0; } }
+function previewF(){
+  const p = planF(), mag = Math.hypot(p.R, p.T, p.N), s = nowF(); if (mag === 0) return {p, mag, s, g:null, cg:null, why:""};
+  const v2 = impulse(s.r, s.v, p.R, p.T, p.N), g = orbitFromState(s.r, v2), cg = coeFromState(s.r, v2);
+  const why = propellant(F.dvUsed + mag) > MP0 + 1e-9 ? "Not enough propellant" : !g.bound ? "Escape (e ≥ 1)" : g.rp < RE + REENTRY ? "Periapsis below 100 km" : "";
+  return {p, mag, s, v2, g, cg, why};
+}
+function burnF(){
+  const q = previewF(); if (!q.g || q.why) return;
+  F.last = {n: ++F.burns, p:q.p, before:coeFromState(q.s.r, q.s.v), after:q.cg};
+  /* keep the arc just flown on the old orbit (at most one revolution: beyond that the path repeats) */
+  { const o = F.orbit, span = Math.min(F.t, o.period), n = Math.max(2, Math.ceil(240*span/o.period)), pts = [];
+    for (let i = 0; i <= n; i++) pts.push(stateAt(o, F.t - span + span*i/n).r);
+    F.arcs.push({pts, n:F.burns, c0:coeFromState(...Object.values(stateAt(o, 0))), c1:F.last.before, dur:F.t, p:q.p}); if (F.arcs.length > 60) F.arcs.shift(); }
+  F.dvUsed += q.mag; F.orbit = q.g; F.t = 0; F.coast = null; zeroF(); refreshF();
+}
+const fmtCoe = [
+  ["a [km]", c => c.a.toFixed(1), (x, y) => y.a - x.a, 1],
+  ["e", c => c.e.toFixed(5), (x, y) => y.e - x.e, 5],
+  ["i [deg]", c => c.i.toFixed(3), (x, y) => y.i - x.i, 3],
+  ["Ω [deg]", c => c.equatorial ? "0 *" : c.Om.toFixed(3), (x, y) => wrap180(y.Om - x.Om), 3],
+  ["ω [deg]", c => c.circular ? "0 *" : c.w.toFixed(3), (x, y) => wrap180(y.w - x.w), 3],
+  ["M [deg]", c => c.bound ? c.M.toFixed(3) : "", (x, y) => wrap180(y.M - x.M), 3],
+];
+const fmtMore = [
+  ["p [km]", c => c.p.toFixed(1), (x, y) => y.p - x.p, 1],
+  ["f [deg]", c => c.f.toFixed(2), (x, y) => wrap180(y.f - x.f), 2],
+  ["h<sub>P</sub> [km]", c => (c.rp - RE).toFixed(1), (x, y) => y.rp - x.rp, 1],
+  ["h<sub>A</sub> [km]", c => c.bound ? (c.ra - RE).toFixed(1) : "∞", (x, y) => y.ra - x.ra, 1],
+  ["τ [min]", c => c.bound ? (c.period/60).toFixed(2) : "", (x, y) => (y.period - x.period)/60, 2],
+];
+function fillGrid(box, head, rows, x, y){
+  box.textContent = "";
+  const add = (txt, cls, html) => { const d = document.createElement("div"); d.className = cls; if (html) d.innerHTML = txt; else d.textContent = txt; box.appendChild(d); };
+  head.forEach((h, j) => add(h, "h"));
+  rows.forEach(row => {
+    if (!row){ add("", "sep"); return; }
+    add(row[0], "k", true); add(row[1](x), "v now"); add(y ? row[1](y) : "", "v gh");
+    let ch = "";
+    if (y && y.bound){ const d = row[2](x, y); if (isFinite(d)){ const z = Math.abs(d) < 0.5*Math.pow(10, -row[3]) ? 0 : d; ch = (z > 0 ? "+" : "") + z.toFixed(row[3]); } }
+    add(ch, "v");
+  });
+}
+function refreshF(){
+  if (!F.orbit) return;
+  const q = previewF(), c = coeFromState(q.s.r, q.s.v);
+  fillGrid($("fTable"), ["", "now", "after burn", "change"], fmtCoe.concat([null], fmtMore), c, q.cg);
+  const notes = [];
+  if (c.e < 1e-3 || (q.cg && q.cg.e < 1e-3)) notes.push("nearly circular orbit (e < 0.001): ω and M are poorly defined separately, only their sum is well defined");
+  if (c.i < 0.01 || c.i > 179.99) notes.push("nearly equatorial orbit (i < 0.01° from the equator): Ω and ω are poorly defined separately");
+  $("fSing").hidden = !notes.length; $("fSing").textContent = notes.length ? "* Singularity of the classical orbital elements (Part 1): " + notes.join("; ") + ". If the orbit is exactly circular or equatorial, the undefined angle is set to zero and marked with *." : "";
+  $("fThis").textContent = q.mag.toFixed(0) + " m/s, " + (propellant(F.dvUsed + q.mag) - propellant(F.dvUsed)).toFixed(1) + " kg";
+  $("fBurn").disabled = q.mag === 0 || !!q.why; $("fBurn").textContent = q.why || "Burn now";
+  $("fTotal").textContent = F.dvUsed.toFixed(0) + " m/s, " + propellant(F.dvUsed).toFixed(1) + " kg in " + F.burns + (F.burns === 1 ? " burn" : " burns");
+  { const used = propellant(F.dvUsed), left = MP0 - used, plan = Math.min(left, propellant(F.dvUsed + q.mag) - used), mass = M0 - used, c = ISP*G0*1000;
+    $("fProp").textContent = left.toFixed(1) + " kg of " + MP0 + " (" + (100*left/MP0).toFixed(0) + " %)";
+    $("fTankNow").style.width = (100*(left - plan)/MP0) + "%"; $("fTankPlan").style.width = (100*plan/MP0) + "%";
+    $("fTank").setAttribute("aria-label", "Propellant remaining: " + left.toFixed(0) + " of " + MP0 + " kg");
+    $("fMass").textContent = mass.toFixed(1) + " kg (dry " + (M0 - MP0) + " kg)";
+    $("fDvLeft").textContent = (c*Math.log(mass/(M0 - MP0))).toFixed(0) + " m/s";
+    $("fTankNote").textContent = q.mag > 0 ? "The planned burn uses " + plan.toFixed(1) + " kg (violet part of the bar); mass after the burn: " + (mass - plan).toFixed(1) + " kg." : "Rocket equation with Isp = " + ISP + " s: each burn uses m (1 − exp(−Δv/c)) of the current mass m."; }
+  { const box = $("fArch"), sg = x => (x > 0 ? "+" : "") + x.toFixed(0), s0 = stateAt(F.orbit, 0);
+    const dur = t => t >= 3600 ? (t/3600).toFixed(2) + " h" : (t/60).toFixed(1) + " min";
+    const list = F.arcs.concat([{cur:true, n:F.burns + 1, c0:coeFromState(s0.r, s0.v), c1:c, dur:F.t}]).reverse();
+    const key = F.burns + ":" + F.arcs.length;
+    if (box.dataset.key !== String(key)){ box.dataset.key = key; box.textContent = "";
+      list.forEach(A => { const d = document.createElement("div"); d.className = "arc" + (A.cur ? " cur" : "");
+        const el = [["a", A.c0.a.toFixed(1) + " km"], ["p", A.c0.p.toFixed(1) + " km"], ["e", A.c0.e.toFixed(5)], ["i", A.c0.i.toFixed(3) + "°"], ["Ω", A.c0.equatorial ? "0 *" : A.c0.Om.toFixed(3) + "°"], ["ω", A.c0.circular ? "0 *" : A.c0.w.toFixed(3) + "°"], ["τ", (A.c0.period/60).toFixed(1) + " min"]];
+        d.innerHTML = "<b>Arc " + A.n + (A.cur ? " (in flight)" : "") + "</b><div class='sub'></div><div class='el'>" + el.map(x => "<span><i>" + x[0] + "</i>" + x[1] + "</span>").join("") + "<span class='wide'><i>M</i><em style='font-style:normal'></em></span></div>";
+        if (!A.cur) d.querySelector(".sub").textContent = "flown for " + dur(A.dur) + ", ended by burn " + A.n + ": radial " + sg(A.p.R) + ", transversal " + sg(A.p.T) + ", normal " + sg(A.p.N) + " m/s";
+        if (!A.cur) d.querySelector("em").textContent = A.c0.M.toFixed(3) + "° → " + A.c1.M.toFixed(3) + "°";
+        box.appendChild(d); }); }
+    const cur = box.firstChild; cur.querySelector(".sub").textContent = "flown for " + dur(F.t) + (F.burns ? ", started by burn " + F.burns : ", start orbit");
+    cur.querySelector("em").textContent = list[0].c0.M.toFixed(3) + "° → " + c.M.toFixed(3) + "° (now)"; }
+  $("fLastBox").hidden = !F.last;
+  if (F.last){
+    const L = F.last, sg = x => (x > 0 ? "+" : "") + x.toFixed(0);
+    $("fLastHead").textContent = "Burn " + L.n + " at f = " + L.before.f.toFixed(1) + " deg: radial " + sg(L.p.R) + ", transversal " + sg(L.p.T) + ", normal " + sg(L.p.N) + " m/s.";
+    fillGrid($("fLast"), ["", "before", "after", "change"], fmtCoe, L.before, L.after);
+  }
+  const circ = F.orbit.e < 0.002, eq = c.equatorial || c.i < 0.01 || c.i > 179.99;
+  $("fPeri").disabled = $("fApo").disabled = circ; $("fAN").disabled = $("fDN").disabled = eq;
+  if (MODE === "free"){ const el = F.elapsed, hh = Math.floor(el/3600), mm = Math.floor(el%3600/60);
+    $("clock").textContent = "elapsed " + String(hh).padStart(2,"0") + " h " + String(mm).padStart(2,"0") + " min" + (F.coast ? "  ·  coasting" : F.paused ? "  ·  paused" : "") + "  ·  drag to rotate"; }
+}
+for (const k of ["R","T","N"]){ const s = $("fs"+k), n = $("fn"+k); s.oninput = () => { n.value = s.value; refreshF(); }; n.oninput = () => { s.value = n.value; refreshF(); }; }
+function syncPauseF(){ $("fPause").textContent = F.paused ? "Resume" : "Pause"; $("fPause").setAttribute("aria-pressed", F.paused); }
+$("setOrbit").onclick = $("fReset").onclick = setOrbitF;
+$("fBurn").onclick = burnF; $("fZero").onclick = () => { zeroF(); refreshF(); };
+$("fPause").onclick = () => { F.paused = !F.paused; F.coast = null; syncPauseF(); refreshF(); };
+function coastF(M){ F.coast = F.t + timeToMeanAnomaly(F.orbit, F.t, M); F.paused = false; syncPauseF(); }
+$("fPeri").onclick = () => coastF(0); $("fApo").onclick = () => coastF(Math.PI);
+$("fAN").onclick = () => { const s = nowF(), c = coeFromState(s.r, s.v); coastF(meanAnomalyOfDirection(F.orbit, c.N)); };
+$("fDN").onclick = () => { const s = nowF(), c = coeFromState(s.r, s.v); coastF(meanAnomalyOfDirection(F.orbit, V.mul(c.N, -1))); };
+$("vReset").onclick = () => { F.az = VIEW0.az; F.el = VIEW0.el; };
+$("vTop").onclick = () => { F.az = -Math.PI/2; F.el = 1.55; };
+$("vEdge").onclick = () => { const W = F.orbit.W, P = F.orbit.P; F.az = Math.atan2(P[1], P[0]); F.el = Math.asin(Math.max(-1, Math.min(1, P[2]))); if (Math.abs(F.el) > 1.5) F.el = 1.5*Math.sign(F.el); };
+function stepF(dtReal){
+  if (F.paused || !F.orbit) return;
+  let dt = dtReal*(F.coast ? F.orbit.period/2.5 : Math.max(300, F.orbit.period/40));
+  if (F.coast && F.t + dt >= F.coast){ dt = F.coast - F.t; F.coast = null; F.paused = true; syncPauseF(); refreshF(); }
+  F.t += dt; F.elapsed += dt;
+}
+/* camera: orthographic, looking at the centre of the Earth from azimuth az (from e1, about e3) and elevation el */
+let drag = null;
+cv.addEventListener("pointerdown", e => { if (MODE !== "free") return; drag = {x:e.clientX, y:e.clientY}; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove", e => { if (!drag) return; F.az -= (e.clientX - drag.x)*0.008; F.el = Math.max(-1.55, Math.min(1.55, F.el + (e.clientY - drag.y)*0.008)); drag = {x:e.clientX, y:e.clientY}; });
+for (const ev of ["pointerup","pointercancel"]) cv.addEventListener(ev, () => { drag = null; });
+function draw3D(){
+  const o = F.orbit, q = previewF(), s = q.s, g = q.g, c = coeFromState(s.r, s.v);
+  const ext = Math.max(o.ra, g ? (g.bound ? Math.min(g.ra, 2.5*o.ra) : 1.6*o.ra) : 0, RE*2.4)*1.2;
+  const want = Math.min(Wd, Hd)/2/ext; F.scale = F.scale ? F.scale + (want - F.scale)*0.1 : want;
+  const k = F.scale, ox = Wd/2, oy = Hd/2 + 12;
+  const ca = Math.cos(F.az), sa = Math.sin(F.az), ce = Math.cos(F.el), se = Math.sin(F.el);
+  const C = [ce*ca, ce*sa, se], RT = [-sa, ca, 0], UP = [-se*ca, -se*sa, ce];
+  const pr = p => [ox + k*V.dot(p, RT), oy - k*V.dot(p, UP)], dep = p => V.dot(p, C);
+  const back = [], front = [], put = (it, d) => (d >= 0 ? front : back).push(it);
+  const line = (pts, st) => { let run = [], sg = null;
+    for (const p of pts){ const d = dep(p) >= 0; if (sg === null) sg = d;
+      if (d !== sg){ run.push(p); if (run.length > 1) put({t:"l", pts:run, st}, sg ? 1 : -1); run = [p]; sg = d; } else run.push(p); }
+    if (run.length > 1) put({t:"l", pts:run, st}, sg ? 1 : -1); };
+  const ray = (u, r1, st) => { const f = dep(u) >= 0; if (r1 > RE || !f) put({t:"l", pts:[V.mul(u, f ? RE : 0), V.mul(u, r1)], st}, f ? 1 : -1); };
+  const arrowO = (u, r1, col, w) => { const f = dep(u) >= 0; put({t:"a", a:V.mul(u, f ? RE : 0), b:V.mul(u, r1), col, w}, f ? 1 : -1); };
+  const text = (p, str, col, dx, dy) => put({t:"t", p, str, col, dx: dx === undefined ? 7 : dx, dy: dy === undefined ? -7 : dy}, dep(p));
+  const ring = (A, B, rad) => { const pts = []; for (let i = 0; i <= 120; i++){ const th = 2*Math.PI*i/120; pts.push(V.add(V.mul(A, rad*Math.cos(th)), V.mul(B, rad*Math.sin(th)))); } return pts; };
+  const arc = (A, B, ang, rad, st) => { const n = Math.max(2, Math.ceil(Math.abs(ang)/0.05)), pts = [];
+    for (let i = 0; i <= n; i++){ const th = ang*i/n; pts.push(V.add(V.mul(A, rad*Math.cos(th)), V.mul(B, rad*Math.sin(th)))); } line(pts, st); return pts[Math.floor(n/2)]; };
+  const plane = (P, Q, rf, fill) => { const ph = Math.atan2(V.dot(Q, C), V.dot(P, C)), n = 64, fr = [], bk = [[0,0,0]];
+    const pt = (th, r) => V.add(V.mul(P, r*Math.cos(th)), V.mul(Q, r*Math.sin(th)));
+    for (let i = 0; i <= n; i++){ const th = ph - Math.PI/2 + Math.PI*i/n; fr.push(pt(th, rf(th))); }
+    for (let i = n; i >= 0; i--){ const th = ph - Math.PI/2 + Math.PI*i/n; fr.push(pt(th, RE)); }
+    for (let i = 0; i <= n; i++){ const th = ph + Math.PI/2 + Math.PI*i/n; bk.push(pt(th, rf(th))); }
+    back.push({t:"f", pts:bk, fill}); front.push({t:"f", pts:fr, fill}); };
+  const orbPts = x => { const fm = x.bound ? Math.PI : Math.acos(-1/x.e) - 0.04, pts = [];
+    for (let i = 0; i <= 260; i++){ const f = -fm + 2*fm*i/260, r = x.p/(1 + x.e*Math.cos(f)); if (r > 4*ext) continue; pts.push(V.add(V.mul(x.P, r*Math.cos(f)), V.mul(x.Q, r*Math.sin(f)))); }
+    return pts; };
+  const E1 = [1,0,0], E2 = [0,1,0], E3 = [0,0,1], TEAL = COL.target, BLUE = "#8fb8ff", AX = "#dfe6ff", Req = ext*0.86;
+  // planes
+  plane(E1, E2, () => Req, "rgba(170,182,220,0.07)"); line(ring(E1, E2, Req), {col:"rgba(170,182,220,0.35)", w:1, dash:[3,5]});
+  plane(o.P, o.Q, th => o.p/(1 + o.e*Math.cos(th)), "rgba(255,180,84,0.14)");
+  line(ring(E1, E2, RE*1.003), {col:"rgba(255,255,255,0.4)", w:1});
+  // ECI axes
+  [[E1, "ê₁ (vernal equinox)"], [E2, "ê₂"], [E3, "ê₃ (north pole)"]].forEach(([u, lab]) => { arrowO(u, ext*0.98, AX, 1.6); text(V.mul(u, ext*1.0), lab, AX, 8, -6); });
+  // node line, Omega, omega
+  const rO = Math.max(RE*1.55, ext*0.36), rW = Math.max(RE*1.3, ext*0.27), eqt = c.equatorial || c.i < 0.01 || c.i > 179.99;
+  if (!eqt){
+    ray(c.N, Req, {col:TEAL, w:1.2, dash:[6,5]}); ray(V.mul(c.N, -1), Req, {col:TEAL, w:1.2, dash:[2,6]});
+    const fN = -c.w*D2R, rN = o.p/(1 + o.e*Math.cos(fN)), an = V.mul(c.N, rN);
+    put({t:"d", p:an, r:4, col:TEAL}, dep(an)); text(an, "ascending node", TEAL, 8, 14);
+    if (c.Om > 0.5){ const m = arc(E1, E2, c.Om*D2R, rO, {col:TEAL, w:2}); text(V.mul(m, 1.1), "Ω", TEAL, 2, 4); }
+  }
+  if (!c.circular && o.e >= 0.002){
+    if (c.w > 0.5){ const m = arc(c.N, c.T, c.w*D2R, rW, {col:COL.now, w:2}); text(V.mul(m, 1.12), "ω", COL.now, 2, 4); }
+    ray(o.P, o.rp, {col:COL.now, w:1, dash:[3,4]}); const pp = V.mul(o.P, o.rp); put({t:"d", p:pp, r:3.5, col:COL.now}, dep(pp)); text(pp, "periapsis", COL.ink2);
+  }
+  // angular momentum direction and inclination
+  const hl = Math.max(RE*2.0, ext*0.5); arrowO(o.W, hl, BLUE, 1.8); text(V.mul(o.W, hl), "h", BLUE, 8, 2);
+  if (c.i > 0.5){ const m3 = V.unit([o.W[0], o.W[1], 0]), m = arc(E3, m3, c.i*D2R, hl*0.72, {col:BLUE, w:2}); text(V.mul(m, 1.08), "i", BLUE, 3, -3); }
+  // arcs flown before each burn, and the burn points
+  for (const A of F.arcs){ line(A.pts, {col:"#e9edff", w:1.7}); const bp = A.pts[A.pts.length - 1];
+    put({t:"d", p:bp, r:3.5, col:"#e9edff"}, dep(bp)); text(bp, "burn " + A.n, "#e9edff", 7, 13); }
+  // orbits
+  line(orbPts(o), {col:COL.now, w:2.2});
+  if (g) line(orbPts(g), {col: q.why ? COL.bad : COL.ghost, w:2, dash:[2,5]});
+  // satellite, Hill base, planned impulse
+  const b = hillBase(s.r, s.v), d = dep(s.r), tl = ext*0.13;
+  ray(V.unit(s.r), V.norm(s.r), {col:"rgba(238,242,255,0.45)", w:1});
+  [[b.rh, "r"], [b.th, "θ"], [b.hh, "h"]].forEach(([u, lab]) => { const tip = V.add(s.r, V.mul(u, tl)); put({t:"a", a:s.r, b:tip, col:COL.ink2, w:1.3}, d); put({t:"t", p:tip, str:lab, col:COL.ink2, dx:5, dy:-4}, d); });
+  if (q.mag > 0){ const dv = V.add(V.mul(b.rh, q.p.R), V.add(V.mul(b.th, q.p.T), V.mul(b.hh, q.p.N))), len = ext*(0.1 + 0.2*Math.min(1, q.mag/1500));
+    const tip = V.add(s.r, V.mul(V.unit(dv), len)); put({t:"a", a:s.r, b:tip, col:COL.ghost, w:2.6}, d); put({t:"t", p:tip, str:"Δv", col:COL.ghost, dx:6, dy:12}, d); }
+  put({t:"s", p:s.r}, d);
+  // render: behind the Earth, the Earth, in front
+  const ord = {f:0, l:1, a:2, d:3, s:4, t:5}; back.sort((x, y) => ord[x.t] - ord[y.t]); front.sort((x, y) => ord[x.t] - ord[y.t]);
+  const rend = it => {
+    if (it.t === "l" || it.t === "f"){ cx.beginPath(); it.pts.forEach((p, i) => { const z = pr(p); if (i) cx.lineTo(z[0], z[1]); else cx.moveTo(z[0], z[1]); });
+      if (it.t === "f"){ cx.closePath(); cx.fillStyle = it.fill; cx.fill(); }
+      else { cx.strokeStyle = it.st.col; cx.lineWidth = it.st.w || 1.5; cx.setLineDash(it.st.dash || []); cx.stroke(); cx.setLineDash([]); } }
+    else if (it.t === "a"){ const A = pr(it.a), Bp = pr(it.b), dx = Bp[0]-A[0], dy = Bp[1]-A[1], n = Math.hypot(dx, dy); cx.strokeStyle = cx.fillStyle = it.col; cx.lineWidth = it.w;
+      cx.beginPath(); cx.moveTo(A[0], A[1]); cx.lineTo(Bp[0], Bp[1]); cx.stroke();
+      if (n > 6){ const ux = dx/n, uy = dy/n; cx.beginPath(); cx.moveTo(Bp[0], Bp[1]); cx.lineTo(Bp[0] - ux*9 - uy*4, Bp[1] - uy*9 + ux*4); cx.lineTo(Bp[0] - ux*9 + uy*4, Bp[1] - uy*9 - ux*4); cx.closePath(); cx.fill(); } }
+    else if (it.t === "d"){ const z = pr(it.p); cx.fillStyle = it.col; cx.beginPath(); cx.arc(z[0], z[1], it.r, 0, 7); cx.fill(); }
+    else if (it.t === "s"){ const z = pr(it.p); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(z[0], z[1], 5, 0, 7); cx.fill(); cx.strokeStyle = COL.now; cx.lineWidth = 2; cx.beginPath(); cx.arc(z[0], z[1], 9, 0, 7); cx.stroke(); }
+    else if (it.t === "t"){ const z = pr(it.p); cx.font = "500 13px Barlow, sans-serif"; const tw = cx.measureText(it.str).width, tx = Math.max(4, Math.min(Wd - tw - 4, z[0] + it.dx)), ty = Math.max(14, Math.min(Hd - 6, z[1] + it.dy));
+      cx.lineWidth = 3; cx.strokeStyle = "rgba(6,11,26,0.85)"; cx.strokeText(it.str, tx, ty); cx.fillStyle = it.col; cx.fillText(it.str, tx, ty); }
+  };
+  cx.clearRect(0, 0, Wd, Hd);
+  for (const st of starsBg){ cx.globalAlpha = st[2]*0.7; cx.fillStyle = "#fff"; cx.fillRect(st[0]*Wd, st[1]*Hd, 1.3, 1.3); } cx.globalAlpha = 1;
+  back.forEach(rend);
+  const R = RE*k, gr = cx.createRadialGradient(ox - R*0.35, oy - R*0.35, R*0.1, ox, oy, R);
+  gr.addColorStop(0, "#63e0c5"); gr.addColorStop(0.45, "#128f9c"); gr.addColorStop(1, "#0a2a5e");
+  cx.fillStyle = gr; cx.beginPath(); cx.arc(ox, oy, R, 0, 7); cx.fill();
+  front.forEach(rend);
+}
+function setMode(m){
+  MODE = m; const free = m === "free";
+  document.querySelector(".app").classList.toggle("free", free); $("paneM").hidden = free; $("paneF").hidden = !free; $("tabM").setAttribute("aria-selected", !free); $("tabF").setAttribute("aria-selected", free);
+  $("legT").hidden = free; $("legP").hidden = $("legE").hidden = !free; $("viewBtns").hidden = !free;
+  cv.style.touchAction = free ? "none" : ""; cv.style.cursor = free ? "grab" : "";
+  cv.setAttribute("aria-label", free ? "Three-dimensional view: the Earth, the ECI axes, the equatorial plane, the orbital plane, the current orbit and the orbit after the planned burn" : "Top view of the orbit: the planet, the current orbit, the target orbit, and the orbit after the planned burn");
+  try { history.replaceState(null, "", free ? "#free-flight" : location.pathname + location.search); } catch(e){}
+  resize(); if (free) refreshF(); else refresh();
+}
+$("tabM").onclick = () => setMode("missions"); $("tabF").onclick = () => setMode("free");
+
+resize(); loadLevel(0); setOrbitF(); setMode(location.hash === "#free-flight" ? "free" : "missions"); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
