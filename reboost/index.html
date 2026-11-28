@@ -275,13 +275,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-of
       </div>
     </div>
 
-    <p class="foot">Earth: &mu; = 398600.4 km&sup3;/s&sup2;, R = 6371 km. Satellite: 1000 kg at the start (600 kg of propellant in free flight), I<sub>sp</sub> = 320 s. Between burns the motion is the exact two-body solution. Keys: space pauses, B burns; in 3D, drag or use the arrow keys to rotate the view; the labels r, &theta;, h at the satellite are the Hill base.<br>Made for the graduate course in orbital mechanics at the Technical University of Munich, WS 2026/27.<br>&copy; 2026 Dr. Marcello Romano. Released under the MIT License. Provided as is, for educational purposes, without warranty of any kind.<br>The code was developed with a code-by-intent approach: the author defined the requirements and the physics, and directed and reviewed the work; an AI assistant (Claude, Anthropic) wrote the code. The author decided and reviewed all of its content; as stated in the license, it is provided as is, without warranty or liability. It may still contain mistakes. Please report mistakes to the author.</p>
+    <p class="foot">Earth: &mu; = 398600.4 km&sup3;/s&sup2;, R = 6371 km. Satellite: 1000 kg at the start (600 kg of propellant in free flight), I<sub>sp</sub> = 320 s. Between burns the motion is the exact two-body solution. Keys: space pauses, B burns; in 3D, drag or use the arrow keys to rotate the view; the labels r, &theta;, h at the satellite are the Hill base.<br>Made for the graduate course in orbital mechanics at the Technical University of Munich, WS 2026/27.<br>&copy; 2026 Dr. Marcello Romano. Released under the MIT License. Provided as is, for educational purposes, without warranty of any kind.<br>AI use: code-by-intent (<a href="https://doi.org/10.5281/zenodo.24626373">https://doi.org/10.5281/zenodo.24626373</a>). AI assistant: Claude (Anthropic), which wrote the code under the direction and review of the author. It may still contain mistakes; please report them to the author.</p>
   </div>
 </div>
 
 <script>
 /* © 2026 Dr. Marcello Romano. Released under the MIT License. Provided as is, for educational purposes, without warranty of any kind.
-   The code was developed with a code-by-intent approach: the author defined the requirements and the physics, and directed and reviewed the work; an AI assistant (Claude, Anthropic) wrote the code. The author decided and reviewed all of its content; as stated in the license, it is provided as is, without warranty or liability. It may still contain mistakes. Please report mistakes to the author.  */
+   AI use: code-by-intent (https://doi.org/10.5281/zenodo.24626373). AI assistant: Claude (Anthropic), which wrote the code under the direction and review of the author. It may still contain mistakes; please report them to the author.  */
 "use strict";
 /* ===== PHYSICS-BEGIN: pure functions, no DOM (tested separately) ===== */
 const MU = 398600.435507, RE = 6371, G0 = 9.80665e-3, ISP = 320, M0 = 1000, REENTRY = 100; // km, s, kg

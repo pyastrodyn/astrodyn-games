@@ -33,14 +33,15 @@ Technical University of Munich (WS 2026/27) and accompany the educational Python
 Download the repository and open the `index.html` file of a game in a browser.
 Each game is a single self-contained file.
 
-## How the code was written
+## Use of AI
 
-The code was developed through a code-by-intent process: the author defined the
-requirements and the physics, and directed and reviewed the work; an AI
-assistant (Claude, Anthropic) wrote the code. The author decided and reviewed
-all of its content; as stated in the license, it is provided as is, without
-warranty or liability. It may still contain mistakes; please report them to the
-author.
+**AI use: code-by-intent (<https://doi.org/10.5281/zenodo.24626373>)**
+
+AI assistant: Claude (Anthropic). Under the direction and review of the
+author, it wrote the code.
+
+As stated in the license, the code is provided as is, without warranty or
+liability. It may still contain mistakes; please report them to the author.
 
 ## License and citation
 
